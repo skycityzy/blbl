@@ -16,5 +16,8 @@ local.properties
 
 *.apk
 keystore/
-docs/
 libs/
+
+# Local deliverables and scratch files
+output/
+tmp/
