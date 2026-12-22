@@ -100,6 +100,6 @@ Ijk 插件固定来自同仓库 ijk-kernel-v0.1.29 的四种 ABI 资产，作为
 
 ## 当前状态与下一步
 
-2026-12-22：保留原版历史后，已配置独立 applicationId、长期签名、加密 Actions Secrets、CI、正式 Release 发布、自己的 APK/Ijk 更新源及受保护的电视迁移入口。97 项单元测试和 debug 构建已通过；0.1.30 正式签名发布与 APK 设备安装正在验证。
+2026-12-22：保留原版历史后，已配置独立 applicationId、长期签名、加密 Actions Secrets、CI、正式 Release 发布、自己的 APK/Ijk 更新源及受保护的电视迁移入口。97 项单元测试和 debug 构建已通过；[0.1.30 正式签名发布](https://github.com/skycityzy/blbl/releases/tag/v0.1.30)成功，APK 摘要、签名身份及 Android 14 设备后台并存安装均通过验证。
 
 用户要求保留当前电视播放，前台账号/设置导出导入及播放验收暂缓。原版和数据保留；没有把安装成功当成账号迁移或应用内更新点击流程已验收。以当前需求中的实际完成项和发布记录为准。
