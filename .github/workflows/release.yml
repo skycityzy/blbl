@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: signed-release
   cancel-in-progress: false
 
 jobs:
@@ -20,6 +20,8 @@ jobs:
       tag: ${{ steps.assets.outputs.tag }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Require an immutable version tag
+        run: test "$GITHUB_REF_TYPE" = tag
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -75,8 +77,10 @@ jobs:
       - name: Publish complete signed asset set
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
+          python3 scripts/check_release_order.py
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             echo "Release already exists; do not replace a published version." >&2
             exit 1
