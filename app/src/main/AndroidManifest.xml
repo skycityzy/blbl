@@ -152,6 +152,14 @@
         </activity-alias>
 
         <provider
+            android:name=".core.prefs.MigrationImportProvider"
+            android:authorities="${applicationId}.migration"
+            android:exported="true"
+            android:readPermission="android.permission.DUMP"
+            android:writePermission="android.permission.DUMP"
+            android:grantUriPermissions="false" />
+
+        <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"

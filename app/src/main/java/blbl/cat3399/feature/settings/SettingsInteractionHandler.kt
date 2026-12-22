@@ -30,6 +30,7 @@ import blbl.cat3399.core.log.LogUploadClient
 import blbl.cat3399.core.net.BiliClient
 import blbl.cat3399.core.prefs.AppConfigBackup
 import blbl.cat3399.core.prefs.AppPrefs
+import blbl.cat3399.core.prefs.MigrationImportProvider
 import blbl.cat3399.core.prefs.CustomPageConfig
 import blbl.cat3399.core.prefs.CustomPageTabConfig
 import blbl.cat3399.core.prefs.PlayerCustomShortcut
@@ -195,6 +196,9 @@ class SettingsInteractionHandler(
                         startConfigExport(AppConfigBackup.ExportMode.CONFIG_WITH_CREDENTIALS)
                     },
                     PopupAction(role = PopupActionRole.NEGATIVE, text = "关闭"),
+                    PopupAction(role = PopupActionRole.NEUTRAL, text = "导入原版迁移文件") {
+                        startLegacyConfigImport()
+                    },
                     PopupAction(
                         role = PopupActionRole.POSITIVE,
                         text = "导入配置",
@@ -273,14 +277,27 @@ class SettingsInteractionHandler(
             importConfigLauncher.launch(arrayOf(AppConfigBackup.JSON_MIME, "text/plain", "application/octet-stream"))
         } catch (e: ActivityNotFoundException) {
             AppLog.w("Settings", "OpenDocument not supported", e)
-            AppToast.showLong(activity, "当前设备不支持导入配置")
+            startLegacyConfigImport()
         } catch (t: Throwable) {
             AppLog.w("Settings", "open import config picker failed", t)
             AppToast.showLong(activity, "打开导入文件失败")
         }
     }
 
-    private fun importConfigFromUri(uri: Uri) {
+    private fun startLegacyConfigImport() {
+        val file = MigrationImportProvider.pendingFile(activity)
+        if (!file.isFile) {
+            AppToast.showLong(activity, "尚未准备迁移文件，请使用电脑端迁移脚本写入原版导出")
+            return
+        }
+        if (file.length() > 4L * 1024L * 1024L) {
+            AppToast.showLong(activity, "迁移文件过大，已取消导入")
+            return
+        }
+        importConfigFromUri(Uri.fromFile(file), migrationFile = file)
+    }
+
+    private fun importConfigFromUri(uri: Uri, migrationFile: File? = null) {
         if (!ensureConfigTransferIdle()) return
         configTransferJob =
             launchIoJob(
@@ -295,11 +312,11 @@ class SettingsInteractionHandler(
                     AppConfigBackup.parse(text)
                 },
             ) { parsed ->
-                showImportConfigConfirmDialog(parsed)
+                showImportConfigConfirmDialog(parsed, migrationFile)
             }
     }
 
-    private fun showImportConfigConfirmDialog(parsed: AppConfigBackup.ParsedBackup) {
+    private fun showImportConfigConfirmDialog(parsed: AppConfigBackup.ParsedBackup, migrationFile: File? = null) {
         val message =
             if (parsed.includesCredentials) {
                 "该文件包含登录状态部分。\n导入后将覆盖当前配置、已保存帐号和登录状态，并重启应用。"
@@ -314,12 +331,12 @@ class SettingsInteractionHandler(
             negativeText = "取消",
             cancelable = true,
             onPositive = {
-                applyImportedConfig(parsed)
+                applyImportedConfig(parsed, migrationFile)
             },
         )
     }
 
-    private fun applyImportedConfig(parsed: AppConfigBackup.ParsedBackup) {
+    private fun applyImportedConfig(parsed: AppConfigBackup.ParsedBackup, migrationFile: File? = null) {
         if (!ensureConfigTransferIdle()) return
         configTransferJob =
             launchIoJob(
@@ -335,6 +352,7 @@ class SettingsInteractionHandler(
                     )
                 },
             ) {
+                migrationFile?.delete()
                 evictNetworkConnections()
                 AppToast.showLong(activity, if (parsed.includesCredentials) "已导入配置与登录状态，正在重启…" else "已导入配置，正在重启…")
                 restartToMain()
