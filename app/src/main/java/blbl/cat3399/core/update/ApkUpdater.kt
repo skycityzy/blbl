@@ -3,6 +3,7 @@ package blbl.cat3399.core.update
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -22,17 +23,15 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Locale
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 
 object ApkUpdater {
-    private const val DEBUG_APK_URL = "https://cat3399.top/blbl/blbl-latest-debug.apk"
-    private const val RELEASE_APK_URL = "https://cat3399.top/blbl/blbl-latest-release.apk"
-    private const val CHANGELOG_URL = "https://cat3399.top/blbl/CHANGELOG.md"
     val TEST_APK_URL: String
-        get() = if (BuildConfig.DEBUG) DEBUG_APK_URL else RELEASE_APK_URL
+        get() = ReleaseAssets.latestApkUrl(BuildConfig.DEBUG)
     val TEST_CHANGELOG_URL: String
-        get() = CHANGELOG_URL
+        get() = ReleaseAssets.CHANGELOG_URL
 
     private const val COOLDOWN_MS = 5_000L
 
@@ -177,9 +176,7 @@ object ApkUpdater {
     }
 
     fun apkUrlFor(versionName: String): String {
-        val cleanVersion = versionName.trim().removePrefix("v")
-        val channel = if (BuildConfig.DEBUG) "debug" else "release"
-        return "https://cat3399.top/blbl/blbl-$cleanVersion-$channel.apk"
+        return ReleaseAssets.apkUrl(versionName, BuildConfig.DEBUG)
     }
 
     private data class VersionHeading(
@@ -210,6 +207,16 @@ object ApkUpdater {
     ): File {
         onProgress(Progress.Connecting)
 
+        val expectedDigest = withContext(Dispatchers.IO) {
+            val checksumUrl = ReleaseAssets.checksumUrl(url)
+            val request = Request.Builder().url(checksumUrl).get().build()
+            okHttp.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "无法读取安装包校验清单：HTTP ${response.code}" }
+                ReleaseAssets.expectedSha256(response.body?.string().orEmpty(), url.substringAfterLast("/"))
+            }
+        }
+        val digest = MessageDigest.getInstance("SHA-256")
+
         val dir = File(context.cacheDir, "test_update").apply { mkdirs() }
         val part = File(dir, "update.apk.part")
         val target = File(dir, "update.apk")
@@ -239,6 +246,7 @@ object ApkUpdater {
                             val read = input.read(buf)
                             if (read <= 0) break
                             output.write(buf, 0, read)
+                            digest.update(buf, 0, read)
                             downloaded += read
 
                             // Speed estimate (1s window)
@@ -264,11 +272,17 @@ object ApkUpdater {
         }
 
         check(part.exists() && part.length() > 0) { "downloaded file is empty" }
+        val actualDigest = digest.digest().joinToString("") { "%02x".format(it) }
+        if (actualDigest != expectedDigest) {
+            part.delete()
+            error("安装包 SHA-256 校验失败，已取消安装")
+        }
         check(part.renameTo(target)) { "rename failed" }
         return target
     }
 
     fun installApk(context: Context, apkFile: File) {
+        validateUpdateIdentity(context, apkFile)
         val uri = installUriFor(context, apkFile)
         val intent =
             Intent(Intent.ACTION_VIEW).apply {
@@ -279,6 +293,23 @@ object ApkUpdater {
             }
         grantInstallerReadPermissions(context, intent, uri)
         context.startActivity(intent)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun validateUpdateIdentity(context: Context, apkFile: File) {
+        val flags = if (Build.VERSION.SDK_INT >= 28) PackageManager.GET_SIGNING_CERTIFICATES else PackageManager.GET_SIGNATURES
+        val candidate = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            ?: error("无法读取更新安装包")
+        check(candidate.packageName == context.packageName) { "安装包包名与当前应用不一致" }
+        val installed = context.packageManager.getPackageInfo(context.packageName, flags)
+        fun signerDigests(info: PackageInfo): Set<String> {
+            val signatures = if (Build.VERSION.SDK_INT >= 28) info.signingInfo?.apkContentsSigners else info.signatures
+            return signatures.orEmpty().map { signature ->
+                MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
+            }.toSet()
+        }
+        val candidateSigners = signerDigests(candidate)
+        check(candidateSigners.isNotEmpty() && candidateSigners == signerDigests(installed)) { "更新签名与当前应用不一致" }
     }
 
     @SuppressLint("SetWorldReadable")

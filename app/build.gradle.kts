@@ -1,7 +1,13 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("com.google.protobuf")
+}
+
+val releaseVersion = Properties().apply {
+    rootProject.file("version.properties").inputStream().use { load(it) }
 }
 
 android {
@@ -17,11 +23,11 @@ android {
     }
 
     defaultConfig {
-        applicationId = "blbl.cat3399"
+        applicationId = "io.github.skycityzy.blbl"
         minSdk = 21
         targetSdk = 36
-        versionCode = (project.findProperty("versionCode") as String?)?.toInt() ?: 1
-        versionName = project.findProperty("versionName") as String? ?: "0.1.0"
+        versionCode = ((project.findProperty("versionCode") as String?) ?: releaseVersion.getProperty("versionCode")).toInt()
+        versionName = (project.findProperty("versionName") as String?) ?: releaseVersion.getProperty("versionName")
 
         vectorDrawables {
             useSupportLibrary = true
@@ -30,7 +36,8 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = rootProject.file("keystore/release.keystore")
+            storeFile = rootProject.file(propOrEnv("RELEASE_KEYSTORE_PATH") ?: "keystore/release.p12")
+            storeType = "PKCS12"
             storePassword = propOrEnv("RELEASE_STORE_PASSWORD")
             keyAlias = propOrEnv("RELEASE_KEY_ALIAS")
             keyPassword = propOrEnv("RELEASE_KEY_PASSWORD")
@@ -39,6 +46,8 @@ android {
 
     buildTypes {
         debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
             isMinifyEnabled = false
         }
         release {

@@ -752,7 +752,7 @@ class SettingsInteractionHandler(
             }
 
             SettingId.UploadLogs -> {
-                showUploadLogsDialog()
+                AppToast.showLong(activity, "自维护版不向原作者上传日志，请使用导出日志并自行脱敏")
             }
 
             SettingId.AutoUpdateCheckEnabled -> {

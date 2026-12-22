@@ -21,3 +21,7 @@ libs/
 # Local deliverables and scratch files
 output/
 tmp/
+dist/
+*.p12
+*.jks
+*.keystore

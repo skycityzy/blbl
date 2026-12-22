@@ -107,6 +107,10 @@ object ApkUpdateFlow {
         apkUrl: String? = null,
         onResolved: ((latestVersion: String, isNewer: Boolean) -> Unit)? = null,
     ): Job? {
+        if (BuildConfig.DEBUG) {
+            AppToast.show(activity, "开发版请从 CI 安装；自动更新仅用于正式版")
+            return null
+        }
         if (activeJob?.isActive == true) {
             AppToast.show(activity, "正在下载更新…")
             return null
