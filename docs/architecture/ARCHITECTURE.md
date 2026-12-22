@@ -1,35 +1,29 @@
-# 当前架构与维护边界
+# 当前架构与发布边界
 
-## 范围和基线
+## 应用基线
 
-本项目是一个原生 Android 应用，包名 blbl.cat3399；保全基线为原作者 0.1.29 / cd09bd903e6d0c22f5986580c2105796d8df6471。本轮没有改动业务代码、构建依赖或设备设置。
+原版 0.1.29 在 upstream-v0.1.29 保全。当前正式 applicationId 为 io.github.skycityzy.blbl，调试包附加 .debug；namespace 保留 blbl.cat3399，不批量重命名模块。
 
-## 主要模块
+## 模块与数据流
 
-- app/src/main/java/blbl/cat3399/ui：应用主入口。
-- feature：推荐、搜索、点播、直播、用户页面等功能；feature/player 包含播放器活动、交互及 engine 实现。
-- core/api、core/net：平台接口、HTTP 和数据转换；core/account 管理账号，core/prefs 管理偏好。
-- core/theme、core/tv、core/ui：主题、遥控器和共享界面能力。
-- core/update/ApkUpdater.kt：版本信息、APK 下载和系统安装器调用。
-- app/src/main/proto 与 app/src/main/res：协议定义、布局、主题、图像和本地化资源。
-- app/src/test：现有 JVM 单元测试；app/libs/ijkplayer-cmake-release.aar 是已跟踪的播放器接口依赖。
+ui/feature 接收遥控器和触摸输入，core/api、core/net 获取平台数据，core/account 与 core/prefs 保存账号及偏好。feature/player 和直播页使用 Media3 或 IjkPlayer；app/src/main/proto、res 分别管理协议和界面资源。
 
-## 数据流
+core/update/ReleaseAssets 定义自己的 Release 地址和 SHA256SUMS 解析，ApkUpdater 负责下载、摘要核对、包名/签名核对与系统安装器调用，ApkUpdateFlow 提供进度和确认界面。正式版由 MainActivity 冷启动检查更新，开发版禁止此更新通道。
 
-触摸/遥控器输入 → ui/feature 页面 → core/api 与 core/net → 平台接口 → 页面数据或播放信息 → Media3 / IjkPlayer。账号和设置由 core/account 与 core/prefs 保存。
+## 迁移边界
 
-Media3 是可直接使用的默认播放器。Ijk 原生库被 release 打包规则排除，通过 feature/player/engine/IjkPlayerPlugin.kt 按需下载加载；AAR、原生插件和应用必须分别保持兼容。
+原版只通过自身导出功能提供 JSON，不访问其受保护目录。原有 AppConfigBackup schema 2 支持配置和登录状态，导入时恢复当前自维护包的数据。MigrationImportProvider 的读写权限均为 Android DUMP，只接收固定 /backup 写入，不提供读取。暂存位于当前应用私有文件目录，应用内确认后才应用，成功后删除。
 
-## 构建与发布
+SettingsActivity 对外启动也由 DUMP 权限保护，供 ADB 维护使用；应用内部导航不受影响。没有根权限、共享 UID、放宽系统保护或签名替换。
 
-Gradle Wrapper 8.7 → AGP 8.5.2 / Kotlin 1.9.24 → compileSdk 36 / targetSdk 36 / minSdk 21。JDK 使用 17。版本名和版本编号由 Gradle 属性传入，不传时回落到 0.1.0 / 1。
+## 构建和发布
 
-原有 .github/workflows 包含 debug、release、API19 release 和 Ijk 内核工作流。它们依赖各自输入、签名或可选存储配置，Fork 不携带原仓库 Secrets；本次未触发构建和发布。
+version.properties → JDK 17 / Gradle 8.7 / AGP 8.5.2 / Kotlin 1.9.24 / SDK 36 → 单元测试 → 持久 PKCS#12 签名 → APK 公有身份校验 → 完整 Release 草稿 → 发布 latest。
 
-## 关键边界
+config/release.properties 固定包名和证书指纹。GitHub Actions Secrets 只在签名步骤注入，keystore 位于 runner 临时目录并清理。发布 job 具有 contents:write，构建/测试 job 仅 read。版本标签不可变，既有 Release 不覆盖，版本编号和证书身份须与上一版一致演进。
 
-1. 保全标签不动，个人维护通过新增提交演进。
-2. APK 更新与 Ijk 内核下载是独立外部依赖，接管更新时同时检查。
-3. 保留原版数据需要先解决包名和签名兼容；新签名不能直接覆盖原版。
-4. 本次电视安装使用作者下载源的原版 APK，不是从本 Fork 新编译的 APK。
-5. 不把首页成功加载等同于播放、扫码、字幕、弹幕、直播或升级链路验收。
+正式 APK 更新和 Ijk 插件分离；插件固定使用 ijk-kernel-v0.1.29 依赖 Release，不能覆盖应用的 latest。旧作者日志上传入口已禁用，普通诊断仅本地导出。
+
+## 现场验证边界
+
+CI 和包身份校验不等于播放、账号或设备更新界面已经验收。原版保留供回退；电视忙碌时不切换前台，账号迁移和实际更新安装按用户允许的窗口执行。
